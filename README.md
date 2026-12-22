@@ -2,11 +2,19 @@
 
 # APK Wrapper
 
-> Most of the code and the documentation in this repository were written with AI tools.
+Turn an Android APK into a signed Tizen package. The Rust crate verifies the input, checks whether the update is allowed and builds a wrapper. The [Android Translation Layer](https://github.com/TizenForge/android-translation-layer) runs the app on the TV.
 
-A Rust crate that makes a signed Tizen package (TPK) from an Android app. The package starts the app in the [Android Translation Layer](https://github.com/TizenForge/android-translation-layer) (ATL) on a Samsung Tizen TV.
+**Installing an app?** Use the [CLI guide](https://github.com/TizenForge/tizenforge#install-an-android-app). The library itself does not connect to a TV.
 
-`tizenforge install app.apk` uses the crate on the PC. TizenForge System uses it on the TV, when you install an APK from an app store in ATL. ATL uses its tools for `lib.wrapApk` and for its desktop build. The crate makes the same files as `nix/tv/wrap.nix` of ATL, but without odex files. The TV compiles the app after the install.
+## Where the wrapper runs
+
+| Caller | Role |
+| --- | --- |
+| TizenForge CLI on Linux | Builds the package for a PC install without root. |
+| TizenForge System on the TV | Packages APKs from a store running under ATL. This requires full setup. |
+| ATL build tools | Use the wrapper for `lib.wrapApk` and desktop testing. |
+
+The crate produces the same files as ATL’s `nix/tv/wrap.nix` except for odex files. The TV compiles the app after installation.
 
 ## What it does
 
@@ -21,7 +29,14 @@ The Tizen package ID is the Android package name, for example `org.smarttube.sta
 
 ## Tools
 
-`nix build` gives four tools, which are the examples of the crate:
+To check an APK locally without installing anything, build the examples and pass only the APK path.
+
+```sh
+nix build
+./result/bin/apk-wrap app.apk
+```
+
+For a split APK, supply the base file first and separate the paths with commas.
 
 | Tool | Use |
 | --- | --- |
@@ -40,6 +55,8 @@ nix flake check
 ```
 
 The tests use the APKs in `tests/fixtures`. The check `wrapper-compare` of ATL compares the package of this crate with the package of `nix/tv/wrap.nix`.
+
+> Most of the code and the documentation in this repository were written with AI tools.
 
 ## License
 
