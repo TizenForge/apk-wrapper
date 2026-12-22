@@ -1,0 +1,26 @@
+[package]
+name = "tizenforge-apk-wrapper"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Makes a signed Tizen package from an APK"
+
+[package.metadata.cargo-machete]
+# The library name of the package `md-5` is `md5`.
+ignored = ["md-5"]
+
+[dependencies]
+flate2 = "1.1"
+image-webp = "0.2.5"
+md-5 = "0.11"
+p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa"] }
+p521 = { version = "0.14", default-features = false, features = ["ecdsa"] }
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+serde_json = "1"
+sha1 = "0.11"
+sha2 = "0.11"
+
+# The damage tests verify many signatures.
+[profile.dev.package."*"]
+opt-level = 3

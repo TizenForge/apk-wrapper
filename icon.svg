@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>TizenForge · apk-wrapper</title>
+  <rect rx="12" width="64" height="64" fill="#16181C"/>
+  <g fill="#FF591A">
+    <path d="M11 18L18 14.5L40 25.5L32 29.5L11 19Q10 18.5 11 18Z M24 11.5L30 8.5Q32 7.5 34 8.5L53 18Q54 18.5 53 19L46 22.5Z"/>
+    <path d="M9 22.5L30 33V56L12 47Q9 45.5 9 42.5Z M34 33L40 30V39L46 36V27L55 22.5V42.5Q55 45.5 52 47L34 56Z"/>
+  </g>
+</svg>
