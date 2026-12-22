@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::io::{self, Cursor, Seek, SeekFrom, Write};
 use std::path::Path;
-use tizenforge_apk_wrapper::{App, Error, Icon, KeyError, Keys, Limits, Options, PackageKey, Runtime, build, package_id};
+use tizenforge_apk_wrapper::{App, Error, Icon, KeyError, Keys, Limits, Options, PackageKey, Runtime, build, package_id, sign_package};
 
 /// tests/wrapper.nix compares the signatures of real keys with those of loader.
 struct FakeKey(Vec<Vec<u8>>);
@@ -76,4 +76,26 @@ fn stops_when_the_output_fails() {
         }
     }
     assert!(matches!(run(&["v2-v3"], 2, Cancelled), Err(Error::Io(e)) if e.to_string() == "cancelled"));
+}
+
+#[test]
+fn signs_a_package_again() {
+    let mut first = tempfile();
+    run(&["v2-v3"], 2, &mut first).unwrap();
+    let key = FakeKey(vec![b"other".to_vec(); 2]);
+    let mut output = Cursor::new(Vec::new());
+    let size = sign_package(first, &Limits::default(), &Keys { author: &key, distributor: &key }, &mut output).unwrap();
+    assert_eq!(size, output.get_ref().len() as u64);
+    let count = |name: &[u8]| output.get_ref().windows(name.len()).filter(|window| *window == name).count();
+    // Each file has its name in its header and in the directory.
+    for name in ["author-signature.xml", "signature1.xml", "tizen-manifest.xml"] {
+        assert_eq!(count(name.as_bytes()), 2, "{name}");
+    }
+}
+
+fn tempfile() -> File {
+    let path = std::env::temp_dir().join(format!("tizenforge-sign-{}", std::process::id()));
+    let file = File::options().read(true).write(true).create_new(true).open(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    file
 }

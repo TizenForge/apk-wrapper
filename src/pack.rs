@@ -4,7 +4,7 @@ use crate::repack::{Header, end_record, offset32};
 use crate::rules::Installed;
 use crate::sign::{AUTHOR_FILE, DISTRIBUTOR_FILE, FileDigest, Role, signature};
 use crate::verified::{ApkInfo, App, Part};
-use crate::zip::{DEFLATED, Entry, Zip};
+use crate::zip::{DEFLATED, Entry, Limits, Zip};
 use flate2::write::DeflateEncoder;
 use flate2::{Compression, Crc};
 use serde_json::json;
@@ -122,7 +122,7 @@ pub fn build<W: Write + Seek>(app: &App, options: &Options, keys: &Keys, output:
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
 
-    let mut package = Package { output: BufWriter::with_capacity(256 << 10, output), directory: Vec::new(), files: Vec::new() };
+    let mut package = Package::new(output);
     for (name, source) in files {
         package.add(name, |output| match source {
             Source::Data(data) => Ok(output.write_all(&data)?),
@@ -131,13 +131,25 @@ pub fn build<W: Write + Seek>(app: &App, options: &Options, keys: &Keys, output:
             Source::Apk(part) => part.repack(output),
         })?;
     }
-    let author = signature(&package.files, Role::Author, keys.author)?;
-    package.add(AUTHOR_FILE.to_owned(), |output| Ok(output.write_all(author.as_bytes())?))?;
-    let (author, others) = package.files.split_last().unwrap();
-    let distributor = signature(std::iter::once(author).chain(others), Role::Distributor, keys.distributor)?;
-    package.add(DISTRIBUTOR_FILE.to_owned(), |output| Ok(output.write_all(distributor.as_bytes())?))?;
-    let size = package.finish()?;
+    let size = package.sign(keys)?;
     Ok(Built { package_id, version, label: info.label.clone(), size })
+}
+
+/// Signs a finished `.tpk` or `.wgt` with other keys, and drops its old signatures. After an error, the output is not complete.
+pub fn sign_package<W: Write + Seek>(package: File, limits: &Limits, keys: &Keys, output: W) -> Result<u64> {
+    let zip = Zip::open(package, limits)?;
+    let mut entries: Vec<_> = zip.entries.iter().filter(|entry| !entry.is_folder() && !is_signature(&entry.name)).collect();
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut package = Package::new(output);
+    for entry in entries {
+        package.add(entry.name.clone(), |output| copy(zip.content(entry), output))?;
+    }
+    package.sign(keys)
+}
+
+fn is_signature(name: &str) -> bool {
+    let number = name.strip_prefix("signature").and_then(|rest| rest.strip_suffix(".xml"));
+    name == AUTHOR_FILE || number.is_some_and(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 fn copy(mut input: impl Read, output: &mut dyn Write) -> Result<()> {
@@ -173,6 +185,10 @@ impl<W: Write> Write for FileWriter<'_, W> {
 }
 
 impl<W: Write + Seek> Package<W> {
+    fn new(output: W) -> Self {
+        Package { output: BufWriter::with_capacity(256 << 10, output), directory: Vec::new(), files: Vec::new() }
+    }
+
     fn add(&mut self, name: String, content: impl FnOnce(&mut dyn Write) -> Result<()>) -> Result<()> {
         const FIRST_DATE: u16 = 1 << 5 | 1;
         const MADE_BY_UNIX: u16 = 3 << 8 | 20;
@@ -196,6 +212,16 @@ impl<W: Write + Seek> Package<W> {
         self.directory.extend(header.central(MADE_BY_UNIX, FILE_MODE, offset32(offset)?));
         self.files.push(FileDigest { name, digest: digest.finalize().to_vec() });
         Ok(())
+    }
+
+    /// Adds the two signature files and the end of the archive. Returns the size of the package.
+    fn sign(mut self, keys: &Keys) -> Result<u64> {
+        let author = signature(&self.files, Role::Author, keys.author)?;
+        self.add(AUTHOR_FILE.to_owned(), |output| Ok(output.write_all(author.as_bytes())?))?;
+        let (author, others) = self.files.split_last().unwrap();
+        let distributor = signature(std::iter::once(author).chain(others), Role::Distributor, keys.distributor)?;
+        self.add(DISTRIBUTOR_FILE.to_owned(), |output| Ok(output.write_all(distributor.as_bytes())?))?;
+        self.finish()
     }
 
     fn finish(mut self) -> Result<u64> {

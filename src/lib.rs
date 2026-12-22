@@ -20,7 +20,7 @@ mod zip;
 
 pub use error::{Error, KeyError};
 pub use key::{Keys, PackageKey, RsaKey};
-pub use pack::{Built, INSTALLED_FILE, Icon, Options, PACKAGE_METADATA, Runtime, build, package_id};
+pub use pack::{Built, INSTALLED_FILE, Icon, Options, PACKAGE_METADATA, Runtime, build, package_id, sign_package};
 pub use rules::{Action, Device, Installed, LineageEntry, Refusal, Scheme, Signers, decide};
 pub use verified::{ApkInfo, App, Part, Requests};
 pub use zip::Limits;
