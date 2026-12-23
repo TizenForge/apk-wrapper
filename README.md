@@ -11,7 +11,7 @@ Turn an Android APK into a signed Tizen package. The Rust crate verifies the inp
 | Caller | Role |
 | --- | --- |
 | TizenForge CLI on Linux | Builds the package for a PC install without root. |
-| TizenForge System on the TV | Packages APKs from a store running under ATL. This requires full setup. |
+| TizenForge System on the TV | Packages APKs from a store running under ATL. This requires TizenForge System. Its root helpers are optional. |
 | ATL build tools | Use the wrapper for `lib.wrapApk` and desktop testing. |
 
 The crate produces the same files as ATL’s `nix/tv/wrap.nix` except for odex files. The TV compiles the app after installation.
