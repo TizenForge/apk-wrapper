@@ -23,8 +23,8 @@ const SHARED_FOLDER: &str = "shared/res/app";
 /// The file in the package folder with the text for [`Installed::from_json`]
 pub const INSTALLED_FILE: &str = "shared/res/app/apk.json";
 const HOST_LIBRARY: &str = "libatl_host.so";
-const PRIVILEGES: [&str; 7] =
-    ["appmanager.launch", "externalstorage", "internet", "network.get", "notification", "packagemanager.info", "recorder"];
+const PRIVILEGES: [&str; 8] =
+    ["alarm.set", "appmanager.launch", "externalstorage", "internet", "network.get", "notification", "packagemanager.info", "recorder"];
 /// No ATL package has this stamp, so the host looks for odex files that the TV compiled.
 const NO_ODEX: &str = "none";
 
