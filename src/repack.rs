@@ -1,5 +1,6 @@
 //! Writes the APK as `nix/tools/repack-apk.py` does: without native libraries, and with the dex files and resources.arsc
-//! stored and aligned to 4 bytes, so that ART maps them from the file.
+//! stored, so that ART maps them from the file. All stored files are aligned to 4 bytes, as `zipalign` does, because apps
+//! map their assets too.
 use crate::error::{Error, Result};
 use crate::zip::{DEFLATED, Entry, FLAG_UTF8, STORED, Zip};
 use std::io::{self, Write};
@@ -89,7 +90,7 @@ pub fn repack(zip: &Zip, output: impl Write) -> Result<()> {
         let offset = output.count;
         let unpack = is_mapped(&entry.name);
         let header = header(entry, unpack);
-        let padding = if unpack { (offset + 30 + entry.name.len() as u64).wrapping_neg() % ALIGN } else { 0 };
+        let padding = if header.method == STORED { (offset + 30 + entry.name.len() as u64).wrapping_neg() % ALIGN } else { 0 };
         output.write_all(&header.local(padding as usize))?;
         if unpack {
             io::copy(&mut zip.content(entry), &mut output)?;
@@ -115,5 +116,41 @@ fn header(entry: &Entry, unpack: bool) -> Header<'_> {
         crc: entry.crc,
         packed: if unpack { entry.size } else { entry.packed },
         size: entry.size,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::zip::Limits;
+    use std::fs::File;
+
+    #[test]
+    fn aligns_the_stored_files() {
+        let files = [("assets/a", "x"), ("assets/icudtl.dat", "12345"), ("classes.dex", "dex"), ("lib/armeabi-v7a/liba.so", "so")];
+        let (mut apk, mut directory) = (Vec::new(), Vec::new());
+        for (name, data) in files {
+            let mut crc = flate2::Crc::new();
+            crc.update(data.as_bytes());
+            let size = data.len() as u32;
+            let header = Header { name, flags: 0, method: STORED, time: 0, date: 0, crc: crc.sum(), packed: size, size };
+            directory.extend(header.central(0, 0, apk.len() as u32));
+            apk.extend(header.local(0));
+            apk.extend_from_slice(data.as_bytes());
+        }
+        let end = end_record(files.len(), directory.len(), apk.len() as u64).unwrap();
+        let path = std::env::temp_dir().join(format!("apk-wrapper-repack-{}", std::process::id()));
+        std::fs::write(&path, [apk, directory, end].concat()).unwrap();
+        let zip = Zip::open(File::open(&path).unwrap(), &Limits::default());
+        std::fs::remove_file(&path).unwrap();
+
+        let mut output = Vec::new();
+        repack(&zip.unwrap(), &mut output).unwrap();
+        for data in ["x", "12345", "dex"] {
+            let name = files.iter().find(|file| file.1 == data).unwrap().0;
+            let header = output.windows(name.len()).position(|window| window == name.as_bytes()).unwrap();
+            let start = (header + name.len()).next_multiple_of(4);
+            assert_eq!(&output[start..start + data.len()], data.as_bytes(), "{name}");
+        }
     }
 }
